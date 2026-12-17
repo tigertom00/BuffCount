@@ -120,17 +120,20 @@ local CONSUMES = {
       names = { "Juju Might", "Winterfall Firewater" } },
     { key = "spell",    label = "Spell power elixir",     default = CASTER,
       names = { "Greater Arcane Elixir", "Arcane Elixir", "Shadow Power", "Greater Firepower", "Fire Power", "Frost Power" } },
-    { key = "manaregen", label = "Mana regen (Mageblood)", default = HEALER,
+    { key = "manaregen", label = "Mana regen (Mageblood)", default = HEALER or CLASS == "HUNTER",
       names = { "Mana Regeneration" } },
     { key = "tankelix", label = "Health / armor elixir",  default = CLASS == "WARRIOR",
       names = { "Health II", "Greater Armor", "Regeneration" } },
     { key = "food",     label = "Food (Well Fed)",        default = true,
       names = { "Well Fed", "Increased Stamina", "Increased Intellect", "Increased Agility", "Increased Spirit" } },
+    { key = "alcohol",  label = "Alcohol (Kreeg's, Rumsey, Grog)", default = false,
+      names = { "Kreeg's Stout Beatdown", "Gordok Green Grog", "Rumsey Rum Black Label",
+                "Rumsey Rum Dark", "Rumsey Rum Light", "Rumsey Rum" } },
     { key = "zanza",    label = "Zanza potion",           default = false,
       names = { "Spirit of Zanza", "Swiftness of Zanza", "Sheen of Zanza" } },
     { key = "blasted",  label = "Blasted Lands buff",     default = false,
       names = { "Rage of Ages", "Strike of the Scorpok", "Spirit of the Boar", "Infallible Mind", "Spiritual Domination" } },
-    { key = "mhenchant", label = "Main-hand enchant",     default = CLASS ~= "HUNTER",
+    { key = "mhenchant", label = "Main-hand enchant",     default = true, -- hunters use mana oil
       names = {}, check = WeaponCheck(false) },
     { key = "ohenchant", label = "Off-hand enchant",      default = CLASS == "ROGUE",
       names = {}, check = WeaponCheck(true) },
@@ -139,7 +142,7 @@ for _, c in ipairs(CONSUMES) do BY_KEY[c.key] = c end
 
 local CONSUME_GROUPS = {
     { label = "Flasks & elixirs", keys = { "flask", "agility", "strength", "ap", "spell", "manaregen", "tankelix" } },
-    { label = "Food & other",     keys = { "food", "zanza", "blasted" } },
+    { label = "Food & other",     keys = { "food", "alcohol", "zanza", "blasted" } },
     { label = "Weapon",           keys = { "mhenchant", "ohenchant" } },
 }
 

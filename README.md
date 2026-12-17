@@ -57,12 +57,13 @@ BuffCount also adds a second Titan plugin, **BuffCount Consumables**, shown as `
 | `strength` | Strength elixir (Giants, Juju Power) | Warrior, Rogue |
 | `ap` | Attack power (Juju Might, Winterfall Firewater) | Warrior, Rogue, Hunter |
 | `spell` | Spell power elixir (Greater Arcane, Shadow Power, Firepower, Frost Power) | Mage, Warlock |
-| `manaregen` | Mana regen (Mageblood) | Priest, Druid, Paladin, Shaman |
+| `manaregen` | Mana regen (Mageblood) | Priest, Druid, Paladin, Shaman, Hunter |
 | `tankelix` | Health / armor (Fortitude, Superior Defense, Troll's Blood) | Warrior |
 | `food` | Food buff (Well Fed etc.) | everyone |
+| `alcohol` | Alcohol (Kreeg's Stout Beatdown, Gordok Green Grog, Rumsey Rum) | off |
 | `zanza` | Zanza potion | off |
 | `blasted` | Blasted Lands buff (R.O.I.D.S., Scorpok, …) | off |
-| `mhenchant` | Main-hand weapon enchant (stone, oil, poison, imbue) | everyone except Hunters |
+| `mhenchant` | Main-hand weapon enchant (stone, oil, poison, imbue) | everyone |
 | `ohenchant` | Off-hand weapon enchant | Rogue |
 
 ## Commands
