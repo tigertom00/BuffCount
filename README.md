@@ -46,13 +46,32 @@ Which buffs count depends on your class. You can change it per character from th
 
 Buffs that aren't counted still appear under "Other buffs" when you hover. Windfury Totem can't be tracked because it's a weapon enchant, not a buff.
 
+## Consumables button
+
+BuffCount also adds a second Titan plugin, **BuffCount Consumables**, shown as `Consumes: 2/4`. It works the same way: hover for the list with timers, left-click to print what's missing, right-click to choose what counts. Consumables are matched by their English buff name.
+
+| Key | Consumable | Counted by default for |
+|---|---|---|
+| `flask` | Flask (Titans, Distilled Wisdom, Supreme Power, Chromatic Resistance, Petrification) | off |
+| `agility` | Agility elixir (Mongoose, Greater Agility, …) | Warrior, Rogue, Hunter |
+| `strength` | Strength elixir (Giants, Juju Power) | Warrior, Rogue |
+| `ap` | Attack power (Juju Might, Winterfall Firewater) | Warrior, Rogue, Hunter |
+| `spell` | Spell power elixir (Greater Arcane, Shadow Power, Firepower, Frost Power) | Mage, Warlock |
+| `manaregen` | Mana regen (Mageblood) | Priest, Druid, Paladin, Shaman |
+| `tankelix` | Health / armor (Fortitude, Superior Defense, Troll's Blood) | Warrior |
+| `food` | Food buff (Well Fed etc.) | everyone |
+| `zanza` | Zanza potion | off |
+| `blasted` | Blasted Lands buff (R.O.I.D.S., Scorpok, …) | off |
+| `mhenchant` | Main-hand weapon enchant (stone, oil, poison, imbue) | everyone except Hunters |
+| `ohenchant` | Off-hand weapon enchant | Rogue |
+
 ## Commands
 
 | Command | Effect |
 |---|---|
-| `/buffcount` | Show which buffs are counted |
+| `/buffcount` | Show which buffs and consumables are counted |
 | `/buffcount <key>` | Turn a buff on or off, e.g. `/buffcount thorns` |
-| `/buffcount reset` | Go back to the class defaults |
+| `/buffcount reset` | Put both buttons back to the class defaults |
 
 ## Installation
 

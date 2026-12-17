@@ -1,6 +1,6 @@
 ## Interface: 16001, 11601
 ## Title: BuffCount
-## Notes: Titan Panel / LibDataBroker plugin: shows how many of the usual player-cast buffs you have, and lists all your buffs on hover
+## Notes: Titan Panel / LibDataBroker plugins: count your raid buffs and consumables, and list all your buffs on hover
 ## Author: tigertom00
 ## Version: 1.0.0
 ## SavedVariablesPerCharacter: BuffCountDB

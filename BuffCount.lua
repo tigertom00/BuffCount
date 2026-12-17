@@ -87,26 +87,70 @@ local GROUPS = {
 }
 
 ---------------------------------------------------------------------------
--- API compatibility
+-- Consumables (second Titan button). Matched by buff name only.
+---------------------------------------------------------------------------
+local MELEE = CLASS == "WARRIOR" or CLASS == "ROGUE"
+local PHYS_DPS = MELEE or CLASS == "HUNTER"
+local CASTER = CLASS == "MAGE" or CLASS == "WARLOCK"
+local HEALER = CLASS == "PRIEST" or CLASS == "DRUID" or CLASS == "PALADIN" or CLASS == "SHAMAN"
+
+local function WeaponCheck(offhand)
+    return function()
+        if not GetWeaponEnchantInfo then return nil end
+        local hasMH, mhMs, _, _, hasOH, ohMs = GetWeaponEnchantInfo()
+        local has, ms, slot = hasMH, mhMs, 16
+        if offhand then has, ms, slot = hasOH, ohMs, 17 end
+        if not has then return nil end
+        return {
+            name = offhand and "Off-hand enchant" or "Main-hand enchant",
+            icon = GetInventoryItemTexture("player", slot),
+            expires = ms and (GetTime() + ms / 1000) or 0,
+        }
+    end
+end
+
+local CONSUMES = {
+    { key = "flask",    label = "Flask",                  default = false,
+      names = { "Flask of the Titans", "Distilled Wisdom", "Supreme Power", "Chromatic Resistance", "Petrification" } },
+    { key = "agility",  label = "Agility elixir",         default = PHYS_DPS,
+      names = { "Elixir of the Mongoose", "Greater Agility", "Agility", "Lesser Agility" } },
+    { key = "strength", label = "Strength elixir",        default = MELEE,
+      names = { "Elixir of the Giants", "Elixir of Giants", "Juju Power" } },
+    { key = "ap",       label = "Attack power elixir",    default = PHYS_DPS,
+      names = { "Juju Might", "Winterfall Firewater" } },
+    { key = "spell",    label = "Spell power elixir",     default = CASTER,
+      names = { "Greater Arcane Elixir", "Arcane Elixir", "Shadow Power", "Greater Firepower", "Fire Power", "Frost Power" } },
+    { key = "manaregen", label = "Mana regen (Mageblood)", default = HEALER,
+      names = { "Mana Regeneration" } },
+    { key = "tankelix", label = "Health / armor elixir",  default = CLASS == "WARRIOR",
+      names = { "Health II", "Greater Armor", "Regeneration" } },
+    { key = "food",     label = "Food (Well Fed)",        default = true,
+      names = { "Well Fed", "Increased Stamina", "Increased Intellect", "Increased Agility", "Increased Spirit" } },
+    { key = "zanza",    label = "Zanza potion",           default = false,
+      names = { "Spirit of Zanza", "Swiftness of Zanza", "Sheen of Zanza" } },
+    { key = "blasted",  label = "Blasted Lands buff",     default = false,
+      names = { "Rage of Ages", "Strike of the Scorpok", "Spirit of the Boar", "Infallible Mind", "Spiritual Domination" } },
+    { key = "mhenchant", label = "Main-hand enchant",     default = CLASS ~= "HUNTER",
+      names = {}, check = WeaponCheck(false) },
+    { key = "ohenchant", label = "Off-hand enchant",      default = CLASS == "ROGUE",
+      names = {}, check = WeaponCheck(true) },
+}
+for _, c in ipairs(CONSUMES) do BY_KEY[c.key] = c end
+
+local CONSUME_GROUPS = {
+    { label = "Flasks & elixirs", keys = { "flask", "agility", "strength", "ap", "spell", "manaregen", "tankelix" } },
+    { label = "Food & other",     keys = { "food", "zanza", "blasted" } },
+    { label = "Weapon",           keys = { "mhenchant", "ohenchant" } },
+}
+
+---------------------------------------------------------------------------
+-- Shared helpers
 ---------------------------------------------------------------------------
 local issecret = issecretvalue or function() return false end
 
 local function SpellName(id)
     if C_Spell and C_Spell.GetSpellName then return C_Spell.GetSpellName(id) end
     if GetSpellInfo then return (GetSpellInfo(id)) end
-end
-
--- name -> category
-local nameToCat = {}
-local function BuildNameMap()
-    wipe(nameToCat)
-    for _, c in ipairs(CATEGORIES) do
-        for _, n in ipairs(c.names) do nameToCat[n] = c end
-        for _, id in ipairs(c.ids) do
-            local n = SpellName(id)
-            if n then nameToCat[n] = c end
-        end
-    end
 end
 
 -- All helpful auras on the player: { name, icon, expires, duration }
@@ -130,40 +174,6 @@ local function GetBuffs()
     return list
 end
 
-local ShowMenu -- defined below
-
-local function Enabled(c)
-    local v = BuffCountDB and BuffCountDB.enabled[c.key]
-    if v == nil then return c.default end
-    return v
-end
-
--- Returns tracked { cat, buff|nil } in category order, the other buffs, have, total
-local function Evaluate()
-    local buffs = GetBuffs()
-    local found, others = {}, {}
-    for _, b in ipairs(buffs) do
-        local c = nameToCat[b.name]
-        if c and Enabled(c) then
-            found[c.key] = found[c.key] or b
-        else
-            others[#others + 1] = b
-        end
-    end
-    local tracked, have, total = {}, 0, 0
-    for _, c in ipairs(CATEGORIES) do
-        if Enabled(c) then
-            total = total + 1
-            if found[c.key] then have = have + 1 end
-            tracked[#tracked + 1] = { cat = c, buff = found[c.key] }
-        end
-    end
-    return tracked, others, have, total
-end
-
----------------------------------------------------------------------------
--- Formatting
----------------------------------------------------------------------------
 local function TimeLeft(b)
     if issecret(b.expires) or not b.expires or b.expires == 0 then return "" end
     local s = b.expires - GetTime()
@@ -192,10 +202,17 @@ local function CountText(have, total)
     return color .. have .. "/" .. total .. "|r"
 end
 
----------------------------------------------------------------------------
--- Right-click menu (Blizzard_Menu)
----------------------------------------------------------------------------
-local Update -- defined below
+local function Enabled(c)
+    local v = BuffCountDB and BuffCountDB.enabled[c.key]
+    if v == nil then return c.default end
+    return v
+end
+
+local trackers = {}
+
+local function UpdateAll()
+    for _, t in ipairs(trackers) do t:Update() end
+end
 
 local function SetEnabled(c, on)
     if on == c.default then
@@ -203,97 +220,156 @@ local function SetEnabled(c, on)
     else
         BuffCountDB.enabled[c.key] = on
     end
-    Update()
-end
-
-ShowMenu = function(owner)
-    if not (MenuUtil and MenuUtil.CreateContextMenu) then
-        print("BuffCount: menu not available on this client, use /buffcount <key>")
-        return
-    end
-    local refresh = MenuResponse and MenuResponse.Refresh
-    MenuUtil.CreateContextMenu(owner, function(_, root)
-        root:CreateTitle("BuffCount: buffs to count")
-        for _, g in ipairs(GROUPS) do
-            local on = 0
-            for _, key in ipairs(g.keys) do
-                if Enabled(BY_KEY[key]) then on = on + 1 end
-            end
-            local sub = root:CreateButton(("%s  |cff888888(%d/%d)|r"):format(g.label, on, #g.keys))
-            for _, key in ipairs(g.keys) do
-                local c = BY_KEY[key]
-                sub:CreateCheckbox(c.label,
-                    function() return Enabled(c) end,
-                    function()
-                        SetEnabled(c, not Enabled(c))
-                        return refresh -- keep the menu open
-                    end)
-            end
-        end
-        root:CreateDivider()
-        root:CreateButton("Reset to class defaults", function()
-            wipe(BuffCountDB.enabled)
-            Update()
-            print("BuffCount: reset to class defaults")
-        end)
-    end)
+    UpdateAll()
 end
 
 ---------------------------------------------------------------------------
--- LibDataBroker plugin (Titan Panel picks this up)
+-- Tracker: one Titan button counting a list of categories
 ---------------------------------------------------------------------------
 local LDB = LibStub("LibDataBroker-1.1")
-local broker = LDB:NewDataObject("BuffCount", {
-    type = "data source",
-    label = "Buffs",
-    text = "",
-    icon = "Interface\\Icons\\Spell_Holy_WordFortitude",
-    OnTooltipShow = function(tt)
-        local tracked, others, have, total = Evaluate()
-        tt:AddDoubleLine("BuffCount", CountText(have, total))
-        tt:AddLine(" ")
-        for _, t in ipairs(tracked) do
-            if t.buff then
-                tt:AddDoubleLine(Icon(t.buff.icon) .. t.buff.name, TimeLeft(t.buff), 0.2, 1, 0.2)
+
+local function NewTracker(o)
+    -- o: id, label, icon, title, noun, categories, groups, showOthers
+    local t = o
+    t.nameToCat = {}
+
+    function t:BuildNameMap()
+        wipe(self.nameToCat)
+        for _, c in ipairs(self.categories) do
+            for _, n in ipairs(c.names) do self.nameToCat[n] = c end
+            for _, id in ipairs(c.ids or {}) do
+                local n = SpellName(id)
+                if n then self.nameToCat[n] = c end
+            end
+        end
+    end
+
+    -- tracked { cat, buff|nil } in category order, the other buffs, have, total
+    function t:Evaluate()
+        local found, others = {}, {}
+        for _, b in ipairs(GetBuffs()) do
+            local c = self.nameToCat[b.name]
+            if c and Enabled(c) then
+                found[c.key] = found[c.key] or b
             else
-                tt:AddDoubleLine(t.cat.label, "missing", 0.6, 0.6, 0.6, 1, 0.2, 0.2)
+                others[#others + 1] = b
             end
         end
-        if #others > 0 then
-            tt:AddLine(" ")
-            tt:AddLine("Other buffs", 1, 0.82, 0)
-            for _, b in ipairs(others) do
-                tt:AddDoubleLine(Icon(b.icon) .. b.name, TimeLeft(b), 1, 1, 1)
+        local tracked, have, total = {}, 0, 0
+        for _, c in ipairs(self.categories) do
+            if Enabled(c) then
+                if c.check then found[c.key] = c.check() end
+                total = total + 1
+                if found[c.key] then have = have + 1 end
+                tracked[#tracked + 1] = { cat = c, buff = found[c.key] }
             end
         end
-        tt:AddLine(" ")
-        tt:AddLine("|cffaaaaaaLeft-click: print missing buffs|r")
-        tt:AddLine("|cffaaaaaaRight-click: choose which buffs count|r")
-    end,
-    OnClick = function(self, button)
-        if button == "RightButton" then
-            GameTooltip:Hide()
-            ShowMenu(self)
+        return tracked, others, have, total
+    end
+
+    function t:ShowMenu(owner)
+        if not (MenuUtil and MenuUtil.CreateContextMenu) then
+            print("BuffCount: menu not available on this client, use /buffcount <key>")
             return
         end
-        if button ~= "LeftButton" then return end
-        local tracked = Evaluate()
-        local missing = {}
-        for _, t in ipairs(tracked) do
-            if not t.buff then missing[#missing + 1] = t.cat.label end
-        end
-        if #missing == 0 then
-            print("BuffCount: all tracked buffs are up")
-        else
-            print("BuffCount: missing " .. table.concat(missing, ", "))
-        end
-    end,
+        local refresh = MenuResponse and MenuResponse.Refresh
+        MenuUtil.CreateContextMenu(owner, function(_, root)
+            root:CreateTitle(self.title .. ": " .. self.noun .. " to count")
+            for _, g in ipairs(self.groups) do
+                local on = 0
+                for _, key in ipairs(g.keys) do
+                    if Enabled(BY_KEY[key]) then on = on + 1 end
+                end
+                local sub = root:CreateButton(("%s  |cff888888(%d/%d)|r"):format(g.label, on, #g.keys))
+                for _, key in ipairs(g.keys) do
+                    local c = BY_KEY[key]
+                    sub:CreateCheckbox(c.label,
+                        function() return Enabled(c) end,
+                        function()
+                            SetEnabled(c, not Enabled(c))
+                            return refresh -- keep the menu open
+                        end)
+                end
+            end
+            root:CreateDivider()
+            root:CreateButton("Reset to class defaults", function()
+                for _, c in ipairs(self.categories) do BuffCountDB.enabled[c.key] = nil end
+                UpdateAll()
+                print("BuffCount: " .. self.noun .. " reset to class defaults")
+            end)
+        end)
+    end
+
+    t.broker = LDB:NewDataObject(t.id, {
+        type = "data source",
+        label = t.label,
+        text = "",
+        icon = t.icon,
+        OnTooltipShow = function(tt)
+            local tracked, others, have, total = t:Evaluate()
+            tt:AddDoubleLine(t.title, CountText(have, total))
+            tt:AddLine(" ")
+            if total == 0 then
+                tt:AddLine("Nothing selected", 0.6, 0.6, 0.6)
+            end
+            for _, e in ipairs(tracked) do
+                if e.buff then
+                    tt:AddDoubleLine(Icon(e.buff.icon) .. e.buff.name, TimeLeft(e.buff), 0.2, 1, 0.2)
+                else
+                    tt:AddDoubleLine(e.cat.label, "missing", 0.6, 0.6, 0.6, 1, 0.2, 0.2)
+                end
+            end
+            if t.showOthers and #others > 0 then
+                tt:AddLine(" ")
+                tt:AddLine("Other buffs", 1, 0.82, 0)
+                for _, b in ipairs(others) do
+                    tt:AddDoubleLine(Icon(b.icon) .. b.name, TimeLeft(b), 1, 1, 1)
+                end
+            end
+            tt:AddLine(" ")
+            tt:AddLine("|cffaaaaaaLeft-click: print missing " .. t.noun .. "|r")
+            tt:AddLine("|cffaaaaaaRight-click: choose which " .. t.noun .. " count|r")
+        end,
+        OnClick = function(self, button)
+            if button == "RightButton" then
+                GameTooltip:Hide()
+                t:ShowMenu(self)
+                return
+            end
+            if button ~= "LeftButton" then return end
+            local tracked = t:Evaluate()
+            local missing = {}
+            for _, e in ipairs(tracked) do
+                if not e.buff then missing[#missing + 1] = e.cat.label end
+            end
+            if #missing == 0 then
+                print(t.title .. ": all tracked " .. t.noun .. " are up")
+            else
+                print(t.title .. ": missing " .. table.concat(missing, ", "))
+            end
+        end,
+    })
+
+    function t:Update()
+        local _, _, have, total = self:Evaluate()
+        self.broker.text = CountText(have, total)
+    end
+
+    trackers[#trackers + 1] = t
+    return t
+end
+
+NewTracker({
+    id = "BuffCount", label = "Buffs", title = "BuffCount", noun = "buffs",
+    icon = "Interface\\Icons\\Spell_Holy_WordFortitude",
+    categories = CATEGORIES, groups = GROUPS, showOthers = true,
 })
 
-Update = function()
-    local _, _, have, total = Evaluate()
-    broker.text = CountText(have, total)
-end
+NewTracker({
+    id = "BuffCount Consumables", label = "Consumes", title = "Consumables", noun = "consumables",
+    icon = "Interface\\Icons\\INV_Potion_61",
+    categories = CONSUMES, groups = CONSUME_GROUPS,
+})
 
 ---------------------------------------------------------------------------
 -- Events
@@ -302,6 +378,7 @@ local ev = CreateFrame("Frame")
 ev:RegisterEvent("ADDON_LOADED")
 ev:RegisterEvent("PLAYER_LOGIN")
 ev:RegisterUnitEvent("UNIT_AURA", "player")
+ev:RegisterUnitEvent("UNIT_INVENTORY_CHANGED", "player") -- weapon enchants
 ev:SetScript("OnEvent", function(self, event, arg1)
     if event == "ADDON_LOADED" then
         if arg1 ~= ADDON then return end
@@ -309,19 +386,29 @@ ev:SetScript("OnEvent", function(self, event, arg1)
         BuffCountDB.enabled = BuffCountDB.enabled or {}
         return
     end
-    if event == "PLAYER_LOGIN" then BuildNameMap() end
-    Update()
+    if event == "PLAYER_LOGIN" then
+        for _, t in ipairs(trackers) do t:BuildNameMap() end
+    end
+    UpdateAll()
+end)
+
+-- Weapon enchants can expire without an event; recheck now and then
+C_Timer.NewTicker(10, function()
+    if BuffCountDB then UpdateAll() end
 end)
 
 ---------------------------------------------------------------------------
 -- Slash command
 ---------------------------------------------------------------------------
 local function PrintSettings()
-    print("BuffCount: tracked buffs (/buffcount <name> to toggle, /buffcount reset for class defaults)")
-    for _, c in ipairs(CATEGORIES) do
-        local on = Enabled(c)
-        print(("  %s%s|r  %s (%s)"):format(on and "|cff33ff33" or "|cff888888",
-            on and "on " or "off", c.label, c.key))
+    print("BuffCount: /buffcount <key> to toggle, /buffcount reset for class defaults")
+    for _, t in ipairs(trackers) do
+        print("|cffffd100" .. t.title .. "|r")
+        for _, c in ipairs(t.categories) do
+            local on = Enabled(c)
+            print(("  %s%s|r  %s (%s)"):format(on and "|cff33ff33" or "|cff888888",
+                on and "on " or "off", c.label, c.key))
+        end
     end
 end
 
@@ -331,14 +418,13 @@ SlashCmdList.BUFFCOUNT = function(msg)
     if msg == "reset" then
         wipe(BuffCountDB.enabled)
         print("BuffCount: reset to class defaults")
-        Update()
+        UpdateAll()
         return
     end
     local c = BY_KEY[msg]
     if c then
         SetEnabled(c, not Enabled(c))
         print(("BuffCount: %s %s"):format(c.label, Enabled(c) and "|cff33ff33on|r" or "|cff888888off|r"))
-        Update()
         return
     end
     PrintSettings()
