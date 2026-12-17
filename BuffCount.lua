@@ -1,0 +1,244 @@
+local ADDON = ...
+
+local _, CLASS = UnitClass("player")
+
+local MANA = CLASS ~= "WARRIOR" and CLASS ~= "ROGUE"
+local TANK = CLASS == "WARRIOR" or CLASS == "DRUID" or CLASS == "PALADIN"
+local PHYSICAL = CLASS == "WARRIOR" or CLASS == "ROGUE" or CLASS == "HUNTER"
+    or CLASS == "PALADIN" or CLASS == "DRUID" or CLASS == "SHAMAN"
+
+-- Buff categories counted on the panel. Each lists the rank-1 spell IDs of
+-- the single and group versions (names are read from the client so they
+-- match every rank and locale) plus English fallbacks.
+local CATEGORIES = {
+    { key = "fort",      label = "Fortitude",          default = true,
+      ids = { 1243, 21562 },  names = { "Power Word: Fortitude", "Prayer of Fortitude" } },
+    { key = "wild",      label = "Mark of the Wild",   default = true,
+      ids = { 1126, 21849 },  names = { "Mark of the Wild", "Gift of the Wild" } },
+    { key = "int",       label = "Arcane Intellect",   default = MANA,
+      ids = { 1459, 23028 },  names = { "Arcane Intellect", "Arcane Brilliance" } },
+    { key = "spirit",    label = "Divine Spirit",      default = MANA,
+      ids = { 14752, 27681 }, names = { "Divine Spirit", "Prayer of Spirit" } },
+    { key = "shadow",    label = "Shadow Protection",  default = false,
+      ids = { 976, 27683 },   names = { "Shadow Protection", "Prayer of Shadow Protection" } },
+    { key = "kings",     label = "Blessing of Kings",  default = true,
+      ids = { 20217, 25898 }, names = { "Blessing of Kings", "Greater Blessing of Kings" } },
+    { key = "might",     label = "Blessing of Might",  default = PHYSICAL,
+      ids = { 19740, 25782 }, names = { "Blessing of Might", "Greater Blessing of Might" } },
+    { key = "wisdom",    label = "Blessing of Wisdom", default = MANA,
+      ids = { 19742, 25894 }, names = { "Blessing of Wisdom", "Greater Blessing of Wisdom" } },
+    { key = "salv",      label = "Blessing of Salvation", default = CLASS ~= "WARRIOR",
+      ids = { 1038, 25895 },  names = { "Blessing of Salvation", "Greater Blessing of Salvation" } },
+    { key = "light",     label = "Blessing of Light",  default = false,
+      ids = { 19977, 25890 }, names = { "Blessing of Light", "Greater Blessing of Light" } },
+    { key = "sanctuary", label = "Blessing of Sanctuary", default = false,
+      ids = { 20911, 25899 }, names = { "Blessing of Sanctuary", "Greater Blessing of Sanctuary" } },
+    { key = "thorns",    label = "Thorns",             default = TANK,
+      ids = { 467 },          names = { "Thorns" } },
+}
+local BY_KEY = {}
+for _, c in ipairs(CATEGORIES) do BY_KEY[c.key] = c end
+
+---------------------------------------------------------------------------
+-- API compatibility
+---------------------------------------------------------------------------
+local issecret = issecretvalue or function() return false end
+
+local function SpellName(id)
+    if C_Spell and C_Spell.GetSpellName then return C_Spell.GetSpellName(id) end
+    if GetSpellInfo then return (GetSpellInfo(id)) end
+end
+
+-- name -> category
+local nameToCat = {}
+local function BuildNameMap()
+    wipe(nameToCat)
+    for _, c in ipairs(CATEGORIES) do
+        for _, n in ipairs(c.names) do nameToCat[n] = c end
+        for _, id in ipairs(c.ids) do
+            local n = SpellName(id)
+            if n then nameToCat[n] = c end
+        end
+    end
+end
+
+-- All helpful auras on the player: { name, icon, expires, duration }
+local function GetBuffs()
+    local list = {}
+    for i = 1, 40 do
+        local name, icon, duration, expires
+        if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
+            local a = C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
+            if not a then break end
+            name, icon, duration, expires = a.name, a.icon, a.duration, a.expirationTime
+        else
+            local n, ic, _, _, d, e = UnitBuff("player", i)
+            if not n then break end
+            name, icon, duration, expires = n, ic, d, e
+        end
+        if not issecret(name) then
+            list[#list + 1] = { name = name, icon = icon, duration = duration, expires = expires }
+        end
+    end
+    return list
+end
+
+local function Enabled(c)
+    local v = BuffCountDB and BuffCountDB.enabled[c.key]
+    if v == nil then return c.default end
+    return v
+end
+
+-- Returns tracked { cat, buff|nil } in category order, the other buffs, have, total
+local function Evaluate()
+    local buffs = GetBuffs()
+    local found, others = {}, {}
+    for _, b in ipairs(buffs) do
+        local c = nameToCat[b.name]
+        if c and Enabled(c) then
+            found[c.key] = found[c.key] or b
+        else
+            others[#others + 1] = b
+        end
+    end
+    local tracked, have, total = {}, 0, 0
+    for _, c in ipairs(CATEGORIES) do
+        if Enabled(c) then
+            total = total + 1
+            if found[c.key] then have = have + 1 end
+            tracked[#tracked + 1] = { cat = c, buff = found[c.key] }
+        end
+    end
+    return tracked, others, have, total
+end
+
+---------------------------------------------------------------------------
+-- Formatting
+---------------------------------------------------------------------------
+local function TimeLeft(b)
+    if issecret(b.expires) or not b.expires or b.expires == 0 then return "" end
+    local s = b.expires - GetTime()
+    if s <= 0 then return "" end
+    local text
+    if s >= 3600 then
+        text = ("%dh %02dm"):format(s / 3600, (s % 3600) / 60)
+    elseif s >= 600 then
+        text = ("%dm"):format(s / 60)
+    else
+        text = ("%d:%02d"):format(s / 60, s % 60)
+    end
+    if s < 300 then return "|cffffd100" .. text .. "|r" end -- under 5 min
+    return "|cffffffff" .. text .. "|r"
+end
+
+local function Icon(tex)
+    if not tex then return "" end
+    return "|T" .. tex .. ":14:14:0:0:64:64:5:59:5:59|t "
+end
+
+local function CountText(have, total)
+    local color = "|cffffffff"
+    if total > 0 and have == total then color = "|cff33ff33"
+    elseif have == 0 and total > 0 then color = "|cffff3333" end
+    return color .. have .. "/" .. total .. "|r"
+end
+
+---------------------------------------------------------------------------
+-- LibDataBroker plugin (Titan Panel picks this up)
+---------------------------------------------------------------------------
+local LDB = LibStub("LibDataBroker-1.1")
+local broker = LDB:NewDataObject("BuffCount", {
+    type = "data source",
+    label = "Buffs",
+    text = "",
+    icon = "Interface\\Icons\\Spell_Holy_WordFortitude",
+    OnTooltipShow = function(tt)
+        local tracked, others, have, total = Evaluate()
+        tt:AddDoubleLine("BuffCount", CountText(have, total))
+        tt:AddLine(" ")
+        for _, t in ipairs(tracked) do
+            if t.buff then
+                tt:AddDoubleLine(Icon(t.buff.icon) .. t.buff.name, TimeLeft(t.buff), 0.2, 1, 0.2)
+            else
+                tt:AddDoubleLine(t.cat.label, "missing", 0.6, 0.6, 0.6, 1, 0.2, 0.2)
+            end
+        end
+        if #others > 0 then
+            tt:AddLine(" ")
+            tt:AddLine("Other buffs", 1, 0.82, 0)
+            for _, b in ipairs(others) do
+                tt:AddDoubleLine(Icon(b.icon) .. b.name, TimeLeft(b), 1, 1, 1)
+            end
+        end
+        tt:AddLine(" ")
+        tt:AddLine("|cffaaaaaaLeft-click: print missing buffs|r")
+        tt:AddLine("|cffaaaaaa/buffcount: choose which buffs count|r")
+    end,
+    OnClick = function(_, button)
+        if button ~= "LeftButton" then return end
+        local tracked = Evaluate()
+        local missing = {}
+        for _, t in ipairs(tracked) do
+            if not t.buff then missing[#missing + 1] = t.cat.label end
+        end
+        if #missing == 0 then
+            print("BuffCount: all tracked buffs are up")
+        else
+            print("BuffCount: missing " .. table.concat(missing, ", "))
+        end
+    end,
+})
+
+local function Update()
+    local _, _, have, total = Evaluate()
+    broker.text = CountText(have, total)
+end
+
+---------------------------------------------------------------------------
+-- Events
+---------------------------------------------------------------------------
+local ev = CreateFrame("Frame")
+ev:RegisterEvent("ADDON_LOADED")
+ev:RegisterEvent("PLAYER_LOGIN")
+ev:RegisterUnitEvent("UNIT_AURA", "player")
+ev:SetScript("OnEvent", function(self, event, arg1)
+    if event == "ADDON_LOADED" then
+        if arg1 ~= ADDON then return end
+        BuffCountDB = BuffCountDB or {}
+        BuffCountDB.enabled = BuffCountDB.enabled or {}
+        return
+    end
+    if event == "PLAYER_LOGIN" then BuildNameMap() end
+    Update()
+end)
+
+---------------------------------------------------------------------------
+-- Slash command
+---------------------------------------------------------------------------
+local function PrintSettings()
+    print("BuffCount: tracked buffs (/buffcount <name> to toggle, /buffcount reset for class defaults)")
+    for _, c in ipairs(CATEGORIES) do
+        local on = Enabled(c)
+        print(("  %s%s|r  %s (%s)"):format(on and "|cff33ff33" or "|cff888888",
+            on and "on " or "off", c.label, c.key))
+    end
+end
+
+SLASH_BUFFCOUNT1 = "/buffcount"
+SlashCmdList.BUFFCOUNT = function(msg)
+    msg = strlower(strtrim(msg or ""))
+    if msg == "reset" then
+        wipe(BuffCountDB.enabled)
+        print("BuffCount: reset to class defaults")
+        Update()
+        return
+    end
+    local c = BY_KEY[msg]
+    if c then
+        BuffCountDB.enabled[c.key] = not Enabled(c)
+        print(("BuffCount: %s %s"):format(c.label, Enabled(c) and "|cff33ff33on|r" or "|cff888888off|r"))
+        Update()
+        return
+    end
+    PrintSettings()
+end
