@@ -77,6 +77,15 @@ local CATEGORIES = {
 local BY_KEY = {}
 for _, c in ipairs(CATEGORIES) do BY_KEY[c.key] = c end
 
+-- Submenus of the right-click menu
+local GROUPS = {
+    { label = "Priest, Mage & Druid", keys = { "fort", "wild", "int", "spirit", "shadow", "thorns", "amplify" } },
+    { label = "Paladin blessings",    keys = { "kings", "might", "wisdom", "salv", "light", "sanctuary" } },
+    { label = "Auras",                keys = { "palaaura", "lotp", "moonkin", "trueshot" } },
+    { label = "Shaman totems",        keys = { "soe", "goa", "stoneskin", "manaspring", "healstream", "tranquil", "windwall", "resist" } },
+    { label = "Party buffs",          keys = { "battleshout", "bloodpact" } },
+}
+
 ---------------------------------------------------------------------------
 -- API compatibility
 ---------------------------------------------------------------------------
@@ -120,6 +129,8 @@ local function GetBuffs()
     end
     return list
 end
+
+local ShowMenu -- defined below
 
 local function Enabled(c)
     local v = BuffCountDB and BuffCountDB.enabled[c.key]
@@ -182,6 +193,53 @@ local function CountText(have, total)
 end
 
 ---------------------------------------------------------------------------
+-- Right-click menu (Blizzard_Menu)
+---------------------------------------------------------------------------
+local Update -- defined below
+
+local function SetEnabled(c, on)
+    if on == c.default then
+        BuffCountDB.enabled[c.key] = nil -- back to following the class default
+    else
+        BuffCountDB.enabled[c.key] = on
+    end
+    Update()
+end
+
+ShowMenu = function(owner)
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then
+        print("BuffCount: menu not available on this client, use /buffcount <key>")
+        return
+    end
+    local refresh = MenuResponse and MenuResponse.Refresh
+    MenuUtil.CreateContextMenu(owner, function(_, root)
+        root:CreateTitle("BuffCount: buffs to count")
+        for _, g in ipairs(GROUPS) do
+            local on = 0
+            for _, key in ipairs(g.keys) do
+                if Enabled(BY_KEY[key]) then on = on + 1 end
+            end
+            local sub = root:CreateButton(("%s  |cff888888(%d/%d)|r"):format(g.label, on, #g.keys))
+            for _, key in ipairs(g.keys) do
+                local c = BY_KEY[key]
+                sub:CreateCheckbox(c.label,
+                    function() return Enabled(c) end,
+                    function()
+                        SetEnabled(c, not Enabled(c))
+                        return refresh -- keep the menu open
+                    end)
+            end
+        end
+        root:CreateDivider()
+        root:CreateButton("Reset to class defaults", function()
+            wipe(BuffCountDB.enabled)
+            Update()
+            print("BuffCount: reset to class defaults")
+        end)
+    end)
+end
+
+---------------------------------------------------------------------------
 -- LibDataBroker plugin (Titan Panel picks this up)
 ---------------------------------------------------------------------------
 local LDB = LibStub("LibDataBroker-1.1")
@@ -210,9 +268,14 @@ local broker = LDB:NewDataObject("BuffCount", {
         end
         tt:AddLine(" ")
         tt:AddLine("|cffaaaaaaLeft-click: print missing buffs|r")
-        tt:AddLine("|cffaaaaaa/buffcount: choose which buffs count|r")
+        tt:AddLine("|cffaaaaaaRight-click: choose which buffs count|r")
     end,
-    OnClick = function(_, button)
+    OnClick = function(self, button)
+        if button == "RightButton" then
+            GameTooltip:Hide()
+            ShowMenu(self)
+            return
+        end
         if button ~= "LeftButton" then return end
         local tracked = Evaluate()
         local missing = {}
@@ -227,7 +290,7 @@ local broker = LDB:NewDataObject("BuffCount", {
     end,
 })
 
-local function Update()
+Update = function()
     local _, _, have, total = Evaluate()
     broker.text = CountText(have, total)
 end
@@ -273,7 +336,7 @@ SlashCmdList.BUFFCOUNT = function(msg)
     end
     local c = BY_KEY[msg]
     if c then
-        BuffCountDB.enabled[c.key] = not Enabled(c)
+        SetEnabled(c, not Enabled(c))
         print(("BuffCount: %s %s"):format(c.label, Enabled(c) and "|cff33ff33on|r" or "|cff888888off|r"))
         Update()
         return

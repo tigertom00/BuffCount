@@ -7,11 +7,12 @@ A Titan Panel plugin for **World of Warcraft: Forever** (interface `16001`). It 
 - The panel shows `have/total`. It's green when every tracked buff is up and red when none are.
 - Hovering lists each tracked buff with the time left (yellow under 5 minutes) or **missing**. All your other buffs are listed below with their times.
 - Left-clicking prints the missing buffs to chat.
+- Right-clicking opens a menu with a submenu per group (Priest, Mage & Druid; Paladin blessings; Auras; Shaman totems; Party buffs), where you tick which buffs count. It also has a reset to class defaults.
 - Single and group versions count as the same buff. Fortitude and Prayer of Fortitude are one buff, and a Blessing and its Greater Blessing are one.
 
 ## Tracked buffs
 
-Which buffs count depends on your class. You can change it per character.
+Which buffs count depends on your class. You can change it per character from the right-click menu or with `/buffcount`.
 
 | Key | Buff | Counted by default for |
 |---|---|---|
