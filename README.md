@@ -27,8 +27,23 @@ Which buffs count depends on your class. You can change it per character.
 | `light` | Blessing of Light | off |
 | `sanctuary` | Blessing of Sanctuary | off |
 | `thorns` | Thorns | Warrior, Druid, Paladin (classes that can tank) |
+| `battleshout` | Battle Shout | off |
+| `bloodpact` | Blood Pact | off |
+| `amplify` | Amplify / Dampen Magic | off |
+| `lotp` | Leader of the Pack | off |
+| `moonkin` | Moonkin Aura | off |
+| `trueshot` | Trueshot Aura | off |
+| `palaaura` | Any Paladin aura (Devotion, Retribution, Concentration, Sanctity, resistance auras) | off |
+| `soe` | Strength of Earth Totem | off |
+| `goa` | Grace of Air Totem | off |
+| `stoneskin` | Stoneskin Totem | off |
+| `manaspring` | Mana Spring Totem | off |
+| `healstream` | Healing Stream Totem | off |
+| `tranquil` | Tranquil Air Totem | off |
+| `windwall` | Windwall Totem | off |
+| `resist` | Fire / Frost / Nature Resistance Totem | off |
 
-Auras, Leader of the Pack, Trueshot Aura and similar buffs never count. They still appear under "Other buffs".
+Buffs that aren't counted still appear under "Other buffs" when you hover. Windfury Totem can't be tracked because it's a weapon enchant, not a buff.
 
 ## Commands
 
