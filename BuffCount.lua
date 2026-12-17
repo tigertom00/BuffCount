@@ -81,9 +81,9 @@ for _, c in ipairs(CATEGORIES) do BY_KEY[c.key] = c end
 local GROUPS = {
     { label = "Priest, Mage & Druid", keys = { "fort", "wild", "int", "spirit", "shadow", "thorns", "amplify" } },
     { label = "Paladin blessings",    keys = { "kings", "might", "wisdom", "salv", "light", "sanctuary" } },
-    { label = "Auras",                keys = { "palaaura", "lotp", "moonkin", "trueshot" } },
+    { label = "Auras",                keys = { "palaaura", "lotp", "moonkin" } },
     { label = "Shaman totems",        keys = { "soe", "goa", "stoneskin", "manaspring", "healstream", "tranquil", "windwall", "resist" } },
-    { label = "Party buffs",          keys = { "battleshout", "bloodpact" } },
+    { label = "Party buffs",          keys = { "battleshout", "bloodpact", "trueshot" } },
 }
 
 ---------------------------------------------------------------------------
