@@ -77,7 +77,7 @@ local CATEGORIES = {
 local BY_KEY = {}
 for _, c in ipairs(CATEGORIES) do BY_KEY[c.key] = c end
 
--- Order of the items in the right-click menu
+-- Submenus of the right-click menu
 local GROUPS = {
     { label = "Priest, Mage & Druid", keys = { "fort", "wild", "int", "spirit", "shadow", "thorns", "amplify" } },
     { label = "Paladin blessings",    keys = { "kings", "might", "wisdom", "salv", "light", "sanctuary" } },
@@ -278,11 +278,15 @@ local function NewTracker(o)
         local refresh = MenuResponse and MenuResponse.Refresh
         MenuUtil.CreateContextMenu(owner, function(_, root)
             root:CreateTitle(self.title .. ": " .. self.noun .. " to count")
-            -- One flat list, in the order of the groups
             for _, g in ipairs(self.groups) do
+                local on = 0
+                for _, key in ipairs(g.keys) do
+                    if Enabled(BY_KEY[key]) then on = on + 1 end
+                end
+                local sub = root:CreateButton(("%s  |cff888888(%d/%d)|r"):format(g.label, on, #g.keys))
                 for _, key in ipairs(g.keys) do
                     local c = BY_KEY[key]
-                    root:CreateCheckbox(c.label,
+                    sub:CreateCheckbox(c.label,
                         function() return Enabled(c) end,
                         function()
                             SetEnabled(c, not Enabled(c))
