@@ -183,49 +183,42 @@ local function SpellName(id)
     if GetSpellInfo then return (GetSpellInfo(id)) end
 end
 
--- In dungeons and raids the Forever client hides auras from addons: scanning
--- them by index throws an error. Single spell IDs may still be readable.
-local function AurasRestricted()
-    if C_Secrets and C_Secrets.ShouldAurasBeSecret then
-        local ok, v = pcall(C_Secrets.ShouldAurasBeSecret)
-        if not ok or issecret(v) then return true end
-        return v == true
-    end
-    return false
-end
-
+-- In dungeons and raids the Forever client hides some auras from addons:
+-- reading one of those throws an error. Read each aura on its own so one
+-- hidden aura doesn't spoil the rest.
 local function Plain(v)
     if issecret(v) then return nil end
     return v
 end
 
--- All helpful auras on the player: { name, icon, expires, duration, spellId },
--- or nil when the game won't let addons scan them
-local function ScanBuffs()
-    local list = {}
+local function ReadAura(i)
+    if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
+        local a = C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
+        if not a then return nil end
+        return a.name, a.icon, a.duration, a.expirationTime, a.spellId
+    end
+    local n, ic, _, _, d, e, _, _, _, id = UnitBuff("player", i)
+    return n, ic, d, e, id
+end
+
+-- All readable helpful auras: { name, icon, expires, duration, spellId },
+-- plus true when some of them were hidden by the game
+local function GetBuffs()
+    local list, partial = {}, false
     for i = 1, 40 do
-        local name, icon, duration, expires, spellId
-        if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
-            local a = C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
-            if not a then break end
-            name, icon, duration, expires, spellId = a.name, a.icon, a.duration, a.expirationTime, a.spellId
+        local ok, name, icon, duration, expires, spellId = pcall(ReadAura, i)
+        if not ok then
+            partial = true -- hidden aura: skip it, keep going
+        elseif name == nil then
+            break
+        elseif issecret(name) then
+            partial = true
         else
-            local n, ic, _, _, d, e, _, _, _, id = UnitBuff("player", i)
-            if not n then break end
-            name, icon, duration, expires, spellId = n, ic, d, e, id
-        end
-        if not issecret(name) then
             list[#list + 1] = { name = name, icon = Plain(icon), duration = Plain(duration),
                                 expires = Plain(expires), spellId = Plain(spellId) }
         end
     end
-    return list
-end
-
-local function GetBuffs()
-    if AurasRestricted() then return nil end
-    local ok, list = pcall(ScanBuffs)
-    if ok then return list end
+    return list, partial
 end
 
 -- Look up one buff by spell ID. Returns readable, buff|nil
@@ -321,10 +314,9 @@ local function NewTracker(o)
     -- tracked { cat, buff|nil, hidden }, the other buffs (nil when restricted),
     -- have, total, hidden
     function t:Evaluate()
-        local buffs = GetBuffs()
-        local found, others = {}, nil
-        if buffs then
-            others = {}
+        local buffs, partial = GetBuffs()
+        local found, others = {}, {}
+        do
             local seen = BuffCountDB and BuffCountDB.seen
             for _, b in ipairs(buffs) do
                 local c = self.nameToCat[b.name]
@@ -348,8 +340,8 @@ local function NewTracker(o)
                 local isHidden = false
                 if c.check then
                     found[c.key] = c.check()
-                elseif not buffs then
-                    -- restricted: try the known spell IDs one by one
+                elseif partial and not found[c.key] then
+                    -- some auras were hidden: try the known spell IDs one by one
                     local readable = false
                     local ids = {}
                     for _, id in ipairs(c.ids or {}) do ids[id] = true end
@@ -368,7 +360,7 @@ local function NewTracker(o)
                 tracked[#tracked + 1] = { cat = c, buff = found[c.key], hidden = isHidden }
             end
         end
-        return tracked, others, have, total, hidden
+        return tracked, others, have, total, hidden, partial
     end
 
     function t:ShowMenu(owner)
@@ -410,7 +402,7 @@ local function NewTracker(o)
         text = "",
         icon = t.icon,
         OnTooltipShow = function(tt)
-            local tracked, others, have, total, hidden = t:Evaluate()
+            local tracked, others, have, total, hidden, partial = t:Evaluate()
             tt:AddDoubleLine(t.title, CountText(have, total, hidden))
             tt:AddLine(" ")
             if total == 0 then
@@ -425,15 +417,16 @@ local function NewTracker(o)
                     tt:AddDoubleLine(e.cat.label, "missing", 0.6, 0.6, 0.6, 1, 0.2, 0.2)
                 end
             end
-            if not others then
-                tt:AddLine(" ")
-                tt:AddLine("The game hides buffs from addons in dungeons and raids.", 0.6, 0.6, 0.6, true)
-            elseif t.showOthers and #others > 0 then
+            if t.showOthers and #others > 0 then
                 tt:AddLine(" ")
                 tt:AddLine("Other buffs", 1, 0.82, 0)
                 for _, b in ipairs(others) do
                     tt:AddDoubleLine(Icon(b.icon) .. b.name, TimeLeft(b), 1, 1, 1)
                 end
+            end
+            if partial then
+                tt:AddLine(" ")
+                tt:AddLine("Some buffs are hidden from addons here.", 0.6, 0.6, 0.6, true)
             end
             tt:AddLine(" ")
             tt:AddLine("|cffaaaaaaLeft-click: print missing " .. t.noun .. "|r")
