@@ -183,25 +183,64 @@ local function SpellName(id)
     if GetSpellInfo then return (GetSpellInfo(id)) end
 end
 
--- All helpful auras on the player: { name, icon, expires, duration }
-local function GetBuffs()
+-- In dungeons and raids the Forever client hides auras from addons: scanning
+-- them by index throws an error. Single spell IDs may still be readable.
+local function AurasRestricted()
+    if C_Secrets and C_Secrets.ShouldAurasBeSecret then
+        local ok, v = pcall(C_Secrets.ShouldAurasBeSecret)
+        if not ok or issecret(v) then return true end
+        return v == true
+    end
+    return false
+end
+
+local function Plain(v)
+    if issecret(v) then return nil end
+    return v
+end
+
+-- All helpful auras on the player: { name, icon, expires, duration, spellId },
+-- or nil when the game won't let addons scan them
+local function ScanBuffs()
     local list = {}
     for i = 1, 40 do
-        local name, icon, duration, expires
+        local name, icon, duration, expires, spellId
         if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
             local a = C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
             if not a then break end
-            name, icon, duration, expires = a.name, a.icon, a.duration, a.expirationTime
+            name, icon, duration, expires, spellId = a.name, a.icon, a.duration, a.expirationTime, a.spellId
         else
-            local n, ic, _, _, d, e = UnitBuff("player", i)
+            local n, ic, _, _, d, e, _, _, _, id = UnitBuff("player", i)
             if not n then break end
-            name, icon, duration, expires = n, ic, d, e
+            name, icon, duration, expires, spellId = n, ic, d, e, id
         end
         if not issecret(name) then
-            list[#list + 1] = { name = name, icon = icon, duration = duration, expires = expires }
+            list[#list + 1] = { name = name, icon = Plain(icon), duration = Plain(duration),
+                                expires = Plain(expires), spellId = Plain(spellId) }
         end
     end
     return list
+end
+
+local function GetBuffs()
+    if AurasRestricted() then return nil end
+    local ok, list = pcall(ScanBuffs)
+    if ok then return list end
+end
+
+-- Look up one buff by spell ID. Returns readable, buff|nil
+local function LookupBuff(id)
+    if not (C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID) then return false end
+    if C_Secrets and C_Secrets.ShouldSpellAuraBeSecret then
+        local ok, secret = pcall(C_Secrets.ShouldSpellAuraBeSecret, id)
+        if not ok or issecret(secret) or secret ~= false then return false end
+    end
+    local ok, a = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
+    if not ok or issecret(a) then return false end
+    if not a then return true, nil end
+    local name = Plain(a.name)
+    return true, { name = name or SpellName(id) or "?", icon = Plain(a.icon),
+                   duration = Plain(a.duration), expires = Plain(a.expirationTime), spellId = id }
 end
 
 local function TimeLeft(b)
@@ -225,7 +264,12 @@ local function Icon(tex)
     return "|T" .. tex .. ":14:14:0:0:64:64:5:59:5:59|t "
 end
 
-local function CountText(have, total)
+local function CountText(have, total, hidden)
+    hidden = hidden or 0
+    if total > 0 and hidden == total then return "|cff888888hidden|r" end
+    if hidden > 0 then
+        return "|cffffffff" .. have .. "/" .. total .. "|r |cff888888(" .. hidden .. "?)|r"
+    end
     local color = "|cffffffff"
     if total > 0 and have == total then color = "|cff33ff33"
     elseif have == 0 and total > 0 then color = "|cffff3333" end
@@ -274,27 +318,57 @@ local function NewTracker(o)
         end
     end
 
-    -- tracked { cat, buff|nil } in category order, the other buffs, have, total
+    -- tracked { cat, buff|nil, hidden }, the other buffs (nil when restricted),
+    -- have, total, hidden
     function t:Evaluate()
-        local found, others = {}, {}
-        for _, b in ipairs(GetBuffs()) do
-            local c = self.nameToCat[b.name]
-            if c and Enabled(c) then
-                found[c.key] = found[c.key] or b
-            else
-                others[#others + 1] = b
+        local buffs = GetBuffs()
+        local found, others = {}, nil
+        if buffs then
+            others = {}
+            local seen = BuffCountDB and BuffCountDB.seen
+            for _, b in ipairs(buffs) do
+                local c = self.nameToCat[b.name]
+                if c then
+                    -- remember the exact spell ID (rank) for lookups in instances
+                    if seen and type(b.spellId) == "number" then
+                        seen[c.key] = seen[c.key] or {}
+                        seen[c.key][b.spellId] = true
+                    end
+                end
+                if c and Enabled(c) then
+                    found[c.key] = found[c.key] or b
+                else
+                    others[#others + 1] = b
+                end
             end
         end
-        local tracked, have, total = {}, 0, 0
+        local tracked, have, total, hidden = {}, 0, 0, 0
         for _, c in ipairs(self.categories) do
             if Enabled(c) then
-                if c.check then found[c.key] = c.check() end
+                local isHidden = false
+                if c.check then
+                    found[c.key] = c.check()
+                elseif not buffs then
+                    -- restricted: try the known spell IDs one by one
+                    local readable = false
+                    local ids = {}
+                    for _, id in ipairs(c.ids or {}) do ids[id] = true end
+                    local seen = BuffCountDB and BuffCountDB.seen[c.key]
+                    if seen then for id in pairs(seen) do ids[id] = true end end
+                    for id in pairs(ids) do
+                        local ok, b = LookupBuff(id)
+                        if ok then readable = true end
+                        if b then found[c.key] = b break end
+                    end
+                    isHidden = not found[c.key] and not readable
+                end
                 total = total + 1
                 if found[c.key] then have = have + 1 end
-                tracked[#tracked + 1] = { cat = c, buff = found[c.key] }
+                if isHidden then hidden = hidden + 1 end
+                tracked[#tracked + 1] = { cat = c, buff = found[c.key], hidden = isHidden }
             end
         end
-        return tracked, others, have, total
+        return tracked, others, have, total, hidden
     end
 
     function t:ShowMenu(owner)
@@ -336,8 +410,8 @@ local function NewTracker(o)
         text = "",
         icon = t.icon,
         OnTooltipShow = function(tt)
-            local tracked, others, have, total = t:Evaluate()
-            tt:AddDoubleLine(t.title, CountText(have, total))
+            local tracked, others, have, total, hidden = t:Evaluate()
+            tt:AddDoubleLine(t.title, CountText(have, total, hidden))
             tt:AddLine(" ")
             if total == 0 then
                 tt:AddLine("Nothing selected", 0.6, 0.6, 0.6)
@@ -345,11 +419,16 @@ local function NewTracker(o)
             for _, e in ipairs(tracked) do
                 if e.buff then
                     tt:AddDoubleLine(Icon(e.buff.icon) .. e.buff.name, TimeLeft(e.buff), 0.2, 1, 0.2)
+                elseif e.hidden then
+                    tt:AddDoubleLine(e.cat.label, "hidden", 0.6, 0.6, 0.6, 0.5, 0.5, 0.5)
                 else
                     tt:AddDoubleLine(e.cat.label, "missing", 0.6, 0.6, 0.6, 1, 0.2, 0.2)
                 end
             end
-            if t.showOthers and #others > 0 then
+            if not others then
+                tt:AddLine(" ")
+                tt:AddLine("The game hides buffs from addons in dungeons and raids.", 0.6, 0.6, 0.6, true)
+            elseif t.showOthers and #others > 0 then
                 tt:AddLine(" ")
                 tt:AddLine("Other buffs", 1, 0.82, 0)
                 for _, b in ipairs(others) do
@@ -370,19 +449,24 @@ local function NewTracker(o)
             local tracked = t:Evaluate()
             local missing = {}
             for _, e in ipairs(tracked) do
-                if not e.buff then missing[#missing + 1] = e.cat.label end
+                if not e.buff and not e.hidden then missing[#missing + 1] = e.cat.label end
             end
+            local hidden = 0
+            for _, e in ipairs(tracked) do
+                if e.hidden then hidden = hidden + 1 end
+            end
+            local note = hidden > 0 and (" (" .. hidden .. " hidden by the game here)") or ""
             if #missing == 0 then
-                print(t.title .. ": all tracked " .. t.noun .. " are up")
+                print(t.title .. ": nothing missing" .. note)
             else
-                print(t.title .. ": missing " .. table.concat(missing, ", "))
+                print(t.title .. ": missing " .. table.concat(missing, ", ") .. note)
             end
         end,
     })
 
     function t:Update()
-        local _, _, have, total = self:Evaluate()
-        self.broker.text = CountText(have, total)
+        local _, _, have, total, hidden = self:Evaluate()
+        self.broker.text = CountText(have, total, hidden)
     end
 
     trackers[#trackers + 1] = t
@@ -414,6 +498,7 @@ ev:SetScript("OnEvent", function(self, event, arg1)
         if arg1 ~= ADDON then return end
         BuffCountDB = BuffCountDB or {}
         BuffCountDB.enabled = BuffCountDB.enabled or {}
+        BuffCountDB.seen = BuffCountDB.seen or {}
         return
     end
     if event == "PLAYER_LOGIN" then

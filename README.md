@@ -72,6 +72,10 @@ Each consumable is its own entry. Several don't stack with each other (Mongoose 
 | Weapon | Main-hand enchant: stone, oil, poison, imbue (`mhenchant`) | everyone |
 | | Off-hand enchant (`ohenchant`) | Rogue |
 
+## Dungeons and raids
+
+Inside dungeons and raids the WoW Forever client hides buffs from addons, so BuffCount can't list them there. Out in the world, BuffCount remembers the exact spell ID (rank) of each tracked buff you receive. In an instance it asks the game about those IDs one at a time. A buff the game still won't reveal shows as **hidden** instead of missing, and the panel shows something like `3/8 (5?)`, or just `hidden`. Weapon enchants keep working everywhere.
+
 ## Commands
 
 | Command | Effect |
