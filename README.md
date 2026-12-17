@@ -50,21 +50,27 @@ Buffs that aren't counted still appear under "Other buffs" when you hover. Windf
 
 BuffCount also adds a second Titan plugin, **BuffCount Consumables**, shown as `Consumes: 2/4`. It works the same way: hover for the list with timers, left-click to print what's missing, right-click to choose what counts. Consumables are matched by their English buff name.
 
-| Key | Consumable | Counted by default for |
+Each consumable is its own entry. Several don't stack with each other (Mongoose and Greater Agility, for example), so only tick the ones you use.
+
+| Submenu | Consumables (key) | On by default for |
 |---|---|---|
-| `flask` | Flask (Titans, Distilled Wisdom, Supreme Power, Chromatic Resistance, Petrification) | off |
-| `agility` | Agility elixir (Mongoose, Greater Agility, …) | Warrior, Rogue, Hunter |
-| `strength` | Strength elixir (Giants, Juju Power) | Warrior, Rogue |
-| `ap` | Attack power (Juju Might, Winterfall Firewater) | Warrior, Rogue, Hunter |
-| `spell` | Spell power elixir (Greater Arcane, Shadow Power, Firepower, Frost Power) | Mage, Warlock |
-| `manaregen` | Mana regen (Mageblood) | Priest, Druid, Paladin, Shaman, Hunter |
-| `tankelix` | Health / armor (Fortitude, Superior Defense, Troll's Blood) | Warrior |
-| `food` | Food buff (Well Fed etc.) | everyone |
-| `alcohol` | Alcohol (Kreeg's Stout Beatdown, Gordok Green Grog, Rumsey Rum) | off |
-| `zanza` | Zanza potion | off |
-| `blasted` | Blasted Lands buff (R.O.I.D.S., Scorpok, …) | off |
-| `mhenchant` | Main-hand weapon enchant (stone, oil, poison, imbue) | everyone |
-| `ohenchant` | Off-hand weapon enchant | Rogue |
+| Flasks | Titans (`titans`), Distilled Wisdom (`distilled`), Supreme Power (`supreme`), Chromatic Resistance (`chromatic`), Petrification (`petrify`) | off |
+| Physical elixirs | Mongoose (`mongoose`) | Warrior, Rogue, Hunter |
+| | Giants (`giants`) | Warrior, Rogue |
+| | Juju Might (`jujumight`) | Warrior, Rogue, Hunter |
+| | Greater Agility (`greateragi`), Agility (`agielixir`), Juju Power (`jujupower`), Winterfall Firewater (`firewater`) | off |
+| Caster elixirs | Greater Arcane Elixir (`greaterarcane`) | Mage, Warlock |
+| | Shadow Power (`shadowpower`) | Warlock |
+| | Mageblood (`mageblood`) | Priest, Druid, Paladin, Shaman, Hunter |
+| | Arcane Elixir (`arcaneelixir`), Greater Firepower (`firepower`), Frost Power (`frostpower`) | off |
+| Tank elixirs | Fortitude (`fortitude`), Superior Defense (`superiordef`) | Warrior |
+| | Major Troll's Blood (`trollsblood`) | off |
+| Food & drink | Food buff, Well Fed etc. (`food`) | everyone |
+| | Kreeg's Stout Beatdown (`kreegs`), Gordok Green Grog (`grog`), Rumsey Rum (`rumsey`) | off |
+| Zanza | Spirit (`zanzaspirit`), Swiftness (`zanzaswift`), Sheen (`zanzasheen`) | off |
+| Blasted Lands | R.O.I.D.S. (`roids`), Scorpok (`scorpok`), Lung Juice (`lungjuice`), Cerebral Cortex (`cortex`), Gizzard Gum (`gizzard`) | off |
+| Weapon | Main-hand enchant: stone, oil, poison, imbue (`mhenchant`) | everyone |
+| | Off-hand enchant (`ohenchant`) | Rogue |
 
 ## Commands
 

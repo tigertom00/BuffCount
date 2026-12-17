@@ -109,41 +109,68 @@ local function WeaponCheck(offhand)
     end
 end
 
+-- One entry per consumable. Several of these don't stack with each other
+-- (e.g. Mongoose and Greater Agility), so only tick the ones you use.
 local CONSUMES = {
-    { key = "flask",    label = "Flask",                  default = false,
-      names = { "Flask of the Titans", "Distilled Wisdom", "Supreme Power", "Chromatic Resistance", "Petrification" } },
-    { key = "agility",  label = "Agility elixir",         default = PHYS_DPS,
-      names = { "Elixir of the Mongoose", "Greater Agility", "Agility", "Lesser Agility" } },
-    { key = "strength", label = "Strength elixir",        default = MELEE,
-      names = { "Elixir of the Giants", "Elixir of Giants", "Juju Power" } },
-    { key = "ap",       label = "Attack power elixir",    default = PHYS_DPS,
-      names = { "Juju Might", "Winterfall Firewater" } },
-    { key = "spell",    label = "Spell power elixir",     default = CASTER,
-      names = { "Greater Arcane Elixir", "Arcane Elixir", "Shadow Power", "Greater Firepower", "Fire Power", "Frost Power" } },
-    { key = "manaregen", label = "Mana regen (Mageblood)", default = HEALER or CLASS == "HUNTER",
-      names = { "Mana Regeneration" } },
-    { key = "tankelix", label = "Health / armor elixir",  default = CLASS == "WARRIOR",
-      names = { "Health II", "Greater Armor", "Regeneration" } },
-    { key = "food",     label = "Food (Well Fed)",        default = true,
+    -- Flasks
+    { key = "titans",    label = "Flask of the Titans",        default = false, names = { "Flask of the Titans" } },
+    { key = "distilled", label = "Flask of Distilled Wisdom",  default = false, names = { "Distilled Wisdom" } },
+    { key = "supreme",   label = "Flask of Supreme Power",     default = false, names = { "Supreme Power" } },
+    { key = "chromatic", label = "Flask of Chromatic Resistance", default = false, names = { "Chromatic Resistance" } },
+    { key = "petrify",   label = "Flask of Petrification",     default = false, names = { "Petrification" } },
+    -- Physical elixirs
+    { key = "mongoose",  label = "Elixir of the Mongoose",     default = PHYS_DPS, names = { "Elixir of the Mongoose" } },
+    { key = "greateragi", label = "Elixir of Greater Agility", default = false, names = { "Greater Agility" } },
+    { key = "agielixir", label = "Elixir of Agility",          default = false, names = { "Agility", "Lesser Agility" } },
+    { key = "giants",    label = "Elixir of Giants",           default = MELEE, names = { "Elixir of the Giants", "Elixir of Giants" } },
+    { key = "jujupower", label = "Juju Power",                 default = false, names = { "Juju Power" } },
+    { key = "jujumight", label = "Juju Might",                 default = PHYS_DPS, names = { "Juju Might" } },
+    { key = "firewater", label = "Winterfall Firewater",       default = false, names = { "Winterfall Firewater" } },
+    -- Caster elixirs
+    { key = "greaterarcane", label = "Greater Arcane Elixir",  default = CASTER, names = { "Greater Arcane Elixir" } },
+    { key = "arcaneelixir",  label = "Arcane Elixir",          default = false, names = { "Arcane Elixir" } },
+    { key = "shadowpower",   label = "Elixir of Shadow Power", default = CLASS == "WARLOCK", names = { "Shadow Power" } },
+    { key = "firepower",     label = "Elixir of Greater Firepower", default = false, names = { "Greater Firepower", "Fire Power" } },
+    { key = "frostpower",    label = "Elixir of Frost Power",  default = false, names = { "Frost Power" } },
+    { key = "mageblood",     label = "Mageblood Potion",       default = HEALER or CLASS == "HUNTER", names = { "Mana Regeneration" } },
+    -- Tank elixirs
+    { key = "fortitude", label = "Elixir of Fortitude",        default = CLASS == "WARRIOR", names = { "Health II" } },
+    { key = "superiordef", label = "Elixir of Superior Defense", default = CLASS == "WARRIOR", names = { "Greater Armor" } },
+    { key = "trollsblood", label = "Major Troll's Blood Potion", default = false, names = { "Regeneration" } },
+    -- Food & drink
+    { key = "food",      label = "Food (Well Fed)",            default = true,
       names = { "Well Fed", "Increased Stamina", "Increased Intellect", "Increased Agility", "Increased Spirit" } },
-    { key = "alcohol",  label = "Alcohol (Kreeg's, Rumsey, Grog)", default = false,
-      names = { "Kreeg's Stout Beatdown", "Gordok Green Grog", "Rumsey Rum Black Label",
-                "Rumsey Rum Dark", "Rumsey Rum Light", "Rumsey Rum" } },
-    { key = "zanza",    label = "Zanza potion",           default = false,
-      names = { "Spirit of Zanza", "Swiftness of Zanza", "Sheen of Zanza" } },
-    { key = "blasted",  label = "Blasted Lands buff",     default = false,
-      names = { "Rage of Ages", "Strike of the Scorpok", "Spirit of the Boar", "Infallible Mind", "Spiritual Domination" } },
-    { key = "mhenchant", label = "Main-hand enchant",     default = true, -- hunters use mana oil
+    { key = "kreegs",    label = "Kreeg's Stout Beatdown",     default = false, names = { "Kreeg's Stout Beatdown" } },
+    { key = "grog",      label = "Gordok Green Grog",          default = false, names = { "Gordok Green Grog" } },
+    { key = "rumsey",    label = "Rumsey Rum Black Label",     default = false,
+      names = { "Rumsey Rum Black Label", "Rumsey Rum Dark", "Rumsey Rum Light", "Rumsey Rum" } },
+    -- Zanza
+    { key = "zanzaspirit", label = "Spirit of Zanza",          default = false, names = { "Spirit of Zanza" } },
+    { key = "zanzaswift",  label = "Swiftness of Zanza",       default = false, names = { "Swiftness of Zanza" } },
+    { key = "zanzasheen",  label = "Sheen of Zanza",           default = false, names = { "Sheen of Zanza" } },
+    -- Blasted Lands
+    { key = "roids",     label = "R.O.I.D.S.",                 default = false, names = { "Rage of Ages" } },
+    { key = "scorpok",   label = "Ground Scorpok Assay",       default = false, names = { "Strike of the Scorpok" } },
+    { key = "lungjuice", label = "Lung Juice Cocktail",        default = false, names = { "Spirit of the Boar" } },
+    { key = "cortex",    label = "Cerebral Cortex Compound",   default = false, names = { "Infallible Mind" } },
+    { key = "gizzard",   label = "Gizzard Gum",                default = false, names = { "Spiritual Domination" } },
+    -- Weapon
+    { key = "mhenchant", label = "Main-hand enchant",          default = true, -- hunters use mana oil
       names = {}, check = WeaponCheck(false) },
-    { key = "ohenchant", label = "Off-hand enchant",      default = CLASS == "ROGUE",
+    { key = "ohenchant", label = "Off-hand enchant",           default = CLASS == "ROGUE",
       names = {}, check = WeaponCheck(true) },
 }
 for _, c in ipairs(CONSUMES) do BY_KEY[c.key] = c end
 
 local CONSUME_GROUPS = {
-    { label = "Flasks & elixirs", keys = { "flask", "agility", "strength", "ap", "spell", "manaregen", "tankelix" } },
-    { label = "Food & other",     keys = { "food", "alcohol", "zanza", "blasted" } },
-    { label = "Weapon",           keys = { "mhenchant", "ohenchant" } },
+    { label = "Flasks",          keys = { "titans", "distilled", "supreme", "chromatic", "petrify" } },
+    { label = "Physical elixirs", keys = { "mongoose", "greateragi", "agielixir", "giants", "jujupower", "jujumight", "firewater" } },
+    { label = "Caster elixirs",  keys = { "greaterarcane", "arcaneelixir", "shadowpower", "firepower", "frostpower", "mageblood" } },
+    { label = "Tank elixirs",    keys = { "fortitude", "superiordef", "trollsblood" } },
+    { label = "Food & drink",    keys = { "food", "kreegs", "grog", "rumsey" } },
+    { label = "Zanza",           keys = { "zanzaspirit", "zanzaswift", "zanzasheen" } },
+    { label = "Blasted Lands",   keys = { "roids", "scorpok", "lungjuice", "cortex", "gizzard" } },
+    { label = "Weapon",          keys = { "mhenchant", "ohenchant" } },
 }
 
 ---------------------------------------------------------------------------
