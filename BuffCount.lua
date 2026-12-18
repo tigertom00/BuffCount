@@ -132,7 +132,8 @@ local CONSUMES = {
     { key = "shadowpower",   label = "Elixir of Shadow Power", default = CLASS == "WARLOCK", names = { "Shadow Power" } },
     { key = "firepower",     label = "Elixir of Greater Firepower", default = false, names = { "Greater Firepower", "Fire Power" } },
     { key = "frostpower",    label = "Elixir of Frost Power",  default = false, names = { "Frost Power" } },
-    { key = "mageblood",     label = "Mageblood Potion",       default = HEALER or CLASS == "HUNTER", names = { "Mana Regeneration" } },
+    { key = "mageblood",     label = "Mageblood (Potion / Greater Elixir)", default = HEALER or CLASS == "HUNTER",
+      ids = { 1250948 }, names = { "Mana Regeneration", "Greater Mageblood Elixir" } },
     -- Tank elixirs
     { key = "fortitude", label = "Elixir of Fortitude",        default = CLASS == "WARRIOR", names = { "Health II" } },
     { key = "superiordef", label = "Elixir of Superior Defense", default = CLASS == "WARRIOR", names = { "Greater Armor" } },

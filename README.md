@@ -61,7 +61,7 @@ Each consumable is its own entry. Several don't stack with each other (Mongoose 
 | | Greater Agility (`greateragi`), Agility (`agielixir`), Juju Power (`jujupower`), Winterfall Firewater (`firewater`) | off |
 | Caster elixirs | Greater Arcane Elixir (`greaterarcane`) | Mage, Warlock |
 | | Shadow Power (`shadowpower`) | Warlock |
-| | Mageblood (`mageblood`) | Priest, Druid, Paladin, Shaman, Hunter |
+| | Mageblood Potion or Greater Mageblood Elixir (`mageblood`) | Priest, Druid, Paladin, Shaman, Hunter |
 | | Arcane Elixir (`arcaneelixir`), Greater Firepower (`firepower`), Frost Power (`frostpower`) | off |
 | Tank elixirs | Fortitude (`fortitude`), Superior Defense (`superiordef`) | Warrior |
 | | Major Troll's Blood (`trollsblood`) | off |
