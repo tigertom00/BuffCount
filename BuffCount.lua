@@ -270,6 +270,78 @@ local function CountText(have, total, hidden)
     return color .. have .. "/" .. total .. "|r"
 end
 
+---------------------------------------------------------------------------
+-- Camping. Everything a campfire gives is in one buff, Camp Benefits; its
+-- tooltip has a line for each camp object. Each of those does the same as a
+-- class buff and doesn't stack with it, so it counts as that buff.
+-- Category key -> spells named after the objects, the basic one first. An
+-- upgraded object gives the same buff.
+---------------------------------------------------------------------------
+local CAMP_BENEFITS = 1229741
+local CAMP_OBJECTS = {
+    kings   = { 1229745, 1307245, 1307246, 1307247 },      -- Fish Bowl
+    fort    = { 1230117, 1307244, 1307265, 1307396 },      -- First Aid Kit
+    wild    = { 1230643, 1307176, 1307223, 1307234 },      -- Enchanted Lute
+    int     = { 1229705, 1307248, 1307251 },               -- Incense Candle
+    spirit  = { 1229504, 1307239, 1307240, 1307255, 1307393 }, -- Faction Banner
+    wisdom  = { 1230564, 1307172, 1307242, 1307259 },      -- Mana Well
+    might   = { 1230161, 1307254, 1307264, 1307386 },      -- Lodestone
+    soe     = { 1230171, 1307175, 1307261, 1307392 },      -- Sharpening Wheel
+    moonkin = { 1229517, 1307229, 1307243, 1307397 },      -- Camp Chair
+}
+local camp = {} -- what was read last: id, expires, at, icon, effects = { [key] = object name }
+
+-- The name at the start of a line, whatever comes after it
+local function StartsWith(line, name)
+    if line:sub(1, #name) ~= name then return false end
+    return not line:sub(#name + 1, #name + 1):find("[%w\128-\255]")
+end
+
+-- The lines of the buff's tooltip, or nil when the game hides them
+local function CampLines(id)
+    if not (C_TooltipInfo and C_TooltipInfo.GetUnitAuraByAuraInstanceID) then return nil end
+    local ok, data = pcall(C_TooltipInfo.GetUnitAuraByAuraInstanceID, "player", id)
+    if not ok or issecret(data) or not data or issecret(data.lines) or not data.lines then return nil end
+    local out = {}
+    for _, line in ipairs(data.lines) do
+        local text = not issecret(line) and line.leftText
+        if issecret(text) then return nil end
+        for part in (text or ""):gmatch("[^\r\n]+") do
+            part = part:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:]*:", ""):gsub("|r", ""):gsub("|T.-|t", "")
+            out[#out + 1] = part:gsub("^[%s%-]+", "")
+        end
+    end
+    return out
+end
+
+-- Returns { [category key] = object name }, the buff's icon and when it ends
+local function CampEffects()
+    if not (C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID) then return end
+    local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, CAMP_BENEFITS)
+    if not ok or issecret(aura) or not aura then return end
+    local id, expires = Plain(aura.auraInstanceID), Plain(aura.expirationTime)
+    if not id then return end
+    local now = GetTime()
+    if camp.id ~= id or camp.expires ~= expires or now - camp.at > 10 then
+        local lines = CampLines(id)
+        if lines then
+            local effects = {}
+            for key, spells in pairs(CAMP_OBJECTS) do
+                for _, spell in ipairs(spells) do
+                    local name = SpellName(spell)
+                    for _, line in ipairs(name and name ~= "" and lines or {}) do
+                        if StartsWith(line, name) then effects[key] = name end
+                    end
+                end
+            end
+            camp = { id = id, expires = expires, at = now, icon = Plain(aura.icon), effects = effects }
+        elseif camp.id ~= id then
+            return -- hidden in here, and not seen before
+        end
+    end
+    return camp.effects, camp.icon, expires
+end
+
 local function Enabled(c)
     local v = BuffCountDB and BuffCountDB.enabled[c.key]
     if v == nil then return c.default end
@@ -335,6 +407,13 @@ local function NewTracker(o)
                 end
             end
         end
+        local effects, campIcon, campExpires
+        if self.camp and not (BuffCountDB and BuffCountDB.noCamp) then effects, campIcon, campExpires = CampEffects() end
+        for _, c in ipairs(effects and self.categories or {}) do
+            if effects[c.key] and not found[c.key] then
+                found[c.key] = { name = ("%s (%s)"):format(c.label, effects[c.key]), icon = campIcon, expires = campExpires }
+            end
+        end
         local tracked, have, total, hidden = {}, 0, 0, 0
         for _, c in ipairs(self.categories) do
             if Enabled(c) then
@@ -389,6 +468,13 @@ local function NewTracker(o)
                 end
             end
             root:CreateDivider()
+            if self.camp then
+                root:CreateCheckbox("Count camping buffs", function() return not BuffCountDB.noCamp end, function()
+                    BuffCountDB.noCamp = not BuffCountDB.noCamp or nil
+                    UpdateAll()
+                    return refresh
+                end)
+            end
             root:CreateButton("Reset to class defaults", function()
                 for _, c in ipairs(self.categories) do BuffCountDB.enabled[c.key] = nil end
                 UpdateAll()
@@ -470,7 +556,7 @@ end
 NewTracker({
     id = "BuffCount", label = "Buffs", title = "BuffCount", noun = "buffs",
     icon = "Interface\\Icons\\Spell_Holy_WordFortitude",
-    categories = CATEGORIES, groups = GROUPS, showOthers = true,
+    categories = CATEGORIES, groups = GROUPS, showOthers = true, camp = true,
 })
 
 NewTracker({
@@ -524,6 +610,17 @@ end
 SLASH_BUFFCOUNT1 = "/buffcount"
 SlashCmdList.BUFFCOUNT = function(msg)
     msg = strlower(strtrim(msg or ""))
+    if msg == "camp" then -- what the game says, for when an object isn't recognised
+        local effects = CampEffects()
+        if not effects then
+            print("BuffCount: no Camp Benefits buff, or the game hides it here")
+            return
+        end
+        print("BuffCount: the Camp Benefits tooltip says:")
+        for _, line in ipairs(CampLines(camp.id) or {}) do print("   " .. line) end
+        for key, name in pairs(effects) do print(("  counts as %s: %s"):format(BY_KEY[key].label, name)) end
+        return
+    end
     if msg == "reset" then
         wipe(BuffCountDB.enabled)
         print("BuffCount: reset to class defaults")

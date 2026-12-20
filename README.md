@@ -46,6 +46,24 @@ Which buffs count depends on your class. You can change it per character from th
 
 Buffs that aren't counted still appear under "Other buffs" when you hover. Windfury Totem can't be tracked because it's a weapon enchant, not a buff.
 
+## Camping buffs
+
+The buff you get from a campfire, **Camp Benefits**, counts too. BuffCount reads which camp objects are in it and counts each as the class buff it stands in for, shown as `Blessing of Kings (Fish Bowl)`:
+
+| Camp object | Counts as |
+|---|---|
+| Fish Bowl | Blessing of Kings |
+| First Aid Kit | Fortitude |
+| Enchanted Lute | Mark of the Wild |
+| Incense Candle | Arcane Intellect |
+| Faction Banner | Divine Spirit |
+| Mana Well | Blessing of Wisdom |
+| Lodestone | Blessing of Might |
+| Sharpening Wheel | Strength of Earth |
+| Camp Chair | Moonkin Aura |
+
+Upgraded objects count the same. Turn it off with **Count camping buffs** in the right-click menu. `/buffcount camp` prints what the game says about your camp buff and what it was counted as.
+
 ## Consumables button
 
 BuffCount also adds a second Titan plugin, **BuffCount Consumables**, shown as `Consumes: 2/4`. It works the same way: hover for the list with timers, left-click to print what's missing, right-click to choose what counts. Consumables are matched by their English buff name.

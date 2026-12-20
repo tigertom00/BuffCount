@@ -2,7 +2,7 @@
 ## Title: BuffCount
 ## Notes: Titan Panel / LibDataBroker plugins: count your raid buffs and consumables, and list all your buffs on hover
 ## Author: tigertom00
-## Version: 1.0.0
+## Version: 1.1.0
 ## SavedVariablesPerCharacter: BuffCountDB
 
 libs\LibStub.lua
