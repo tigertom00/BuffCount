@@ -104,7 +104,10 @@ Inside dungeons and raids the WoW Forever client hides some buffs from addons. B
 
 ## Installation
 
-Drop the `BuffCount` folder into `World of Warcraft/_forever_/Interface/AddOns/`, `/reload`, then add it in Titan: right-click the bar → **Plugins** → **BuffCount**.
+- **With [WowUp](https://wowup.io):** choose **Get Addons**, then **Install from URL**, and paste `https://github.com/tigertom00/BuffCount`. WowUp then keeps it up to date.
+- **By hand:** download the zip of the [latest release](https://github.com/tigertom00/BuffCount/releases/latest) and unpack it in `World of Warcraft/_forever_/Interface/AddOns/`.
+
+Restart the game if it's running, as it only finds new addons when it starts. Then add it in Titan: right-click the bar → **Plugins** → **BuffCount**.
 
 ## License
 
